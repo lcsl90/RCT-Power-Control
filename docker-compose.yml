@@ -1,0 +1,37 @@
+# Start:   docker compose up -d --build
+# Logs:    docker compose logs -f
+# Passwort vergessen:
+#          docker compose run --rm -e RCTCONTROL_PASSWORD='neues-passwort' rct-control python -m rctcontrol --reset-password
+services:
+  rct-control:
+    build: .
+    image: rct-control:latest
+    container_name: rct-control
+    restart: unless-stopped
+    ports:
+      - "${RCT_PORT:-8765}:8765"
+    environment:
+      TZ: ${TZ:-Europe/Berlin}
+      # IP des Wechselrichters – wird bei jedem Start übernommen. Leer lassen, wenn du sie in der Oberfläche pflegst.
+      RCTCONTROL_INVERTER: ${RCT_INVERTER:-}
+      # Erst-Passwort: wird beim ersten Start übernommen und gehasht gespeichert.
+      # Danach in der Oberfläche ändern; ein geänderter Wert hier überschreibt es NICHT.
+      RCTCONTROL_PASSWORD: ${RCT_PASSWORD:-}
+      # "1" = nur lesen, nie etwas an den Wechselrichter schreiben
+      RCTCONTROL_READ_ONLY: ${RCT_READ_ONLY:-0}
+      # Nur hinter einem HTTPS-Reverse-Proxy nötig (für Passkeys), z. B. https://rct.example.de
+      RCTCONTROL_PUBLIC_URL: ${RCT_PUBLIC_URL:-}
+      # IP des Reverse Proxys, dessen X-Forwarded-Header vertraut wird
+      RCTCONTROL_TRUSTED_PROXIES: ${RCT_TRUSTED_PROXIES:-127.0.0.1}
+    volumes:
+      - rct-data:/data
+    # Für die Gerätesuche im Heimnetz (Linux): statt "ports" das Hostnetz verwenden
+    # network_mode: host
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+
+volumes:
+  rct-data:

@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RCT Control</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='8' width='18' height='18' rx='3' fill='%2316a34a'/%3E%3Crect x='11' y='4' width='8' height='4' rx='1' fill='%2316a34a'/%3E%3Cpath d='M16 11l-4 7h4l-1 5 5-8h-4l1-4z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs><linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="var(--accent-strong)"/><stop offset="1" stop-color="var(--bat)"/></linearGradient></defs>
+</svg>
+<header class="top glass">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="8" width="18" height="18" rx="3"/><rect x="11" y="4" width="8" height="4" rx="1"/><path d="M16 11l-4 7h4l-1 5 5-8h-4l1-4z" class="bolt"/></svg>
+    <div>
+      <div class="brand-name">RCT Control</div>
+      <div class="brand-sub" id="device-name">–</div>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="overview" aria-selected="true">Übersicht</button>
+    <button role="tab" data-tab="charging">Netzladen</button>
+    <button role="tab" data-tab="settings">Einstellungen</button>
+    <button role="tab" data-tab="params">Parameter</button>
+    <button role="tab" data-tab="events">Protokoll</button>
+    <button role="tab" data-tab="connection">System</button>
+  </nav>
+  <div class="top-right">
+    <div class="conn" id="conn"><span class="dot"></span><span id="conn-text">Verbinde …</span></div>
+    <button class="btn small ghost" id="logout" hidden title="Abmelden" aria-label="Abmelden"><span aria-hidden="true">⏻</span><span class="lbl"> Abmelden</span></button>
+  </div>
+</header>
+
+<div class="banner" id="control-banner" hidden>
+  <div class="banner-icon" id="banner-icon"></div>
+  <div class="banner-text"><strong id="banner-title"></strong><span id="banner-reason"></span></div>
+  <div class="banner-actions" id="banner-actions"></div>
+</div>
+
+<main>
+  <!-- ======================= Übersicht ======================= -->
+  <section id="tab-overview" class="tab">
+    <div class="grid-hero">
+      <div class="card battery-card">
+        <div class="card-title">Batterie</div>
+        <div class="battery-main">
+          <div class="soc-ring" id="soc-ring">
+            <svg viewBox="0 0 120 120"><circle class="ring-bg" cx="60" cy="60" r="52"/><circle class="ring-fg" id="ring-fg" cx="60" cy="60" r="52"/></svg>
+            <div class="soc-center"><div class="soc-value" id="soc-value">–</div><div class="soc-kwh" id="soc-kwh"></div></div>
+          </div>
+          <div class="battery-facts">
+            <div class="bat-power" id="bat-power">–</div>
+            <dl class="facts">
+              <div><dt>Kapazität</dt><dd id="bat-cap">–</dd></div>
+              <div><dt>Nennkapazität</dt><dd id="bat-nominal">–</dd></div>
+              <div><dt>Gesundheit (SOH)</dt><dd id="bat-soh">–</dd></div>
+              <div><dt>Temperatur</dt><dd id="bat-temp">–</dd></div>
+              <div><dt>Spannung</dt><dd id="bat-volt">–</dd></div>
+              <div><dt>Zyklen</dt><dd id="bat-cycles">–</dd></div>
+              <div><dt>Min / Max</dt><dd id="bat-limits">–</dd></div>
+              <div><dt>SOC-Strategie</dt><dd id="bat-strategy">–</dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow">
+        <div class="card flow-card pv"><div class="flow-label">Photovoltaik</div><div class="flow-value" id="flow-pv">–</div><div class="flow-sub" id="flow-pv-sub"></div></div>
+        <div class="card flow-card house"><div class="flow-label">Hausverbrauch</div><div class="flow-value" id="flow-load">–</div><div class="flow-sub" id="flow-load-sub"></div></div>
+        <div class="card flow-card grid"><div class="flow-label" id="flow-grid-label">Netz</div><div class="flow-value" id="flow-grid">–</div><div class="flow-sub" id="flow-grid-sub"></div></div>
+        <div class="card flow-card inv"><div class="flow-label">Wechselrichter</div><div class="flow-value small" id="flow-inv">–</div><div class="flow-sub" id="flow-inv-sub"></div></div>
+      </div>
+    </div>
+
+    <div class="card fault-card" id="fault-card" hidden>
+      <strong>Der Wechselrichter meldet Fehler-Bits.</strong>
+      <span id="fault-text"></span>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title">Verlauf <span class="card-sub" id="chart-range-label"></span></div>
+        <div class="chart-tools">
+          <div class="legend" id="chart-legend">
+            <button class="lg pv" data-series="pv" aria-pressed="true">PV</button>
+            <button class="lg load" data-series="load" aria-pressed="true">Haus</button>
+            <button class="lg grid" data-series="grid" aria-pressed="true">Netz</button>
+            <button class="lg bat" data-series="bat" aria-pressed="false">Batterie</button>
+          </div>
+          <div class="seg" id="chart-range" role="group" aria-label="Zeitraum">
+            <button data-hours="6">6 h</button><button data-hours="24" aria-pressed="true">24 h</button><button data-hours="168">7 Tage</button>
+          </div>
+        </div>
+      </div>
+      <div id="chart" class="chart-box"><div class="empty">Verlauf wird ab jetzt minütlich aufgezeichnet.</div></div>
+      <div class="chart-hint"><span class="hint-mouse">Klicken, dann <kbd>Mausrad</kbd> zoomen (oder <kbd>Strg</kbd>+<kbd>Mausrad</kbd>) · <kbd>Ziehen</kbd> verschieben · <kbd>Doppelklick</kbd> zurücksetzen · <kbd>←</kbd><kbd>→</kbd><kbd>+</kbd><kbd>−</kbd></span><span class="hint-touch">Tippen: Werte · Wischen: verschieben · Zwei Finger: zoomen · Doppeltippen: zurücksetzen</span>
+        <span>Netz: oberhalb 0 = Bezug, unterhalb = Einspeisung · Batterie: oberhalb = Entladen</span></div>
+    </div>
+
+    <div class="card" id="modules-card">
+      <div class="card-head"><div class="card-title">Batteriemodule</div>
+        <div class="legend" id="modules-meta"></div>
+      </div>
+      <div id="modules"><div class="empty muted">Zellwerte werden gelesen …</div></div>
+      <p class="modules-note muted">Jeder Punkt ist eine Zelle, die senkrechte Linie der Median aller Module (Bezug für die Abweichung).
+        Unter Last liegen alle Spannungen etwas tiefer – entscheidend ist der Vergleich: Liegt ein Modul bei gleichem
+        Strom deutlich unter den anderen, ist es weniger geladen und begrenzt in der Reihenschaltung die Kapazität des
+        ganzen Turms. Innenwiderstände meldet die Batterie nur in ganzen Milliohm.</p>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Heute</div>
+        <dl class="facts wide">
+          <div><dt>PV-Ertrag</dt><dd id="day-pv">–</dd></div>
+          <div><dt>Hausverbrauch</dt><dd id="day-load">–</dd></div>
+          <div><dt>Netzbezug</dt><dd id="day-grid-in">–</dd></div>
+          <div><dt>Einspeisung</dt><dd id="day-grid-out">–</dd></div>
+          <div><dt>Strompreis jetzt</dt><dd id="day-price">–</dd></div>
+          <div><dt>PV-Prognose heute / morgen</dt><dd id="day-forecast">–</dd></div>
+        </dl>
+      </div>
+      <div class="card">
+        <div class="card-title">Gerät</div>
+        <dl class="facts wide">
+          <div><dt>Modell</dt><dd id="dev-model">–</dd></div>
+          <div><dt>Firmware</dt><dd id="dev-fw">–</dd></div>
+          <div><dt>Netznorm</dt><dd id="dev-norm">–</dd></div>
+          <div><dt>Seriennummer</dt><dd id="dev-sn">–</dd></div>
+          <div><dt>Temperatur Kühlkörper</dt><dd id="dev-temp">–</dd></div>
+          <div><dt>Power Switch</dt><dd id="dev-switch">–</dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= Netzladen ======================= -->
+  <section id="tab-charging" class="tab" hidden>
+    <div class="card">
+      <div class="card-title">Sofort steuern</div>
+      <p class="muted">Gilt sofort und hat Vorrang vor den Zeitplänen.</p>
+      <div class="manual-grid">
+        <div class="manual-box">
+          <h3>Jetzt aus dem Netz laden</h3>
+          <div class="row">
+            <label>Leistung <span class="input-unit"><input type="number" id="m-power" min="100" step="100" value="3000"><span>W</span></span></label>
+            <label>bis Ladezustand <span class="input-unit"><input type="number" id="m-target" min="10" max="100" step="5" value="80"><span>%</span></span></label>
+          </div>
+          <label class="inline-check"><input type="checkbox" id="m-until-on"> spätestens beenden um <input type="time" id="m-until" value="06:00"></label>
+          <button class="btn primary" id="m-charge">Laden starten</button>
+        </div>
+        <div class="manual-box">
+          <h3>Entladen sperren</h3>
+          <p class="muted small">Batterie wird weder geladen noch entladen – z. B. während das E-Auto lädt.</p>
+          <label class="inline-check"><input type="checkbox" id="h-until-on" checked> bis <input type="time" id="h-until" value="22:00"></label>
+          <button class="btn" id="m-hold">Sperre aktivieren</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="plan-card">
+      <div class="card-head">
+        <div class="card-title">Ladeplan &amp; Strompreis</div>
+        <div class="chart-tools">
+          <div class="plan-meta" id="plan-meta"></div>
+          <button class="btn small" id="plan-refresh" title="Preise und Prognose neu abrufen">Aktualisieren</button>
+        </div>
+      </div>
+      <div id="price-chart" class="chart-box"></div>
+      <div class="card-head" style="margin-top:14px">
+        <div class="card-title">Nächste 7 Tage</div>
+        <div class="legend">
+          <span class="lg window">Zeitfenster</span><span class="lg charge">geplantes Laden</span>
+          <span class="lg hold">Entladesperre</span><span class="lg price">Strompreis</span>
+        </div>
+      </div>
+      <div id="week-plan"></div>
+      <ul class="week-note" id="week-notes"></ul>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title">Zeitpläne</div>
+        <label class="switch"><input type="checkbox" id="auto-enabled"><span class="slider"></span><span class="switch-label">Zeitpläne aktiv</span></label>
+      </div>
+      <p class="muted small">Jeder Zeitplan ist ein Zeitfenster – wöchentlich oder an einem bestimmten Datum. Fenster über
+        Mitternacht (z. B. 22:00–06:00) gehören zu dem Tag, an dem sie beginnen. Laufen mehrere gleichzeitig, gewinnt Laden
+        vor Entladesperre.</p>
+      <div class="row cap-row">
+        <label>Maximale Ladeleistung für alle Ladevorgänge
+          <span class="input-unit"><input type="number" id="max-power" min="100" step="100"><span>W</span></span></label>
+        <button class="btn small" id="max-power-save">Übernehmen</button>
+        <span class="muted small" id="max-power-hint"></span>
+      </div>
+      <div id="schedules"></div>
+      <div class="actions">
+        <button class="btn" id="sched-add">+ Laden</button>
+        <button class="btn" id="sched-add-hold">+ Entladesperre</button>
+        <button class="btn primary" id="sched-save" disabled>Zeitpläne speichern</button>
+        <span class="muted small" id="sched-dirty"></span>
+      </div>
+    </div>
+
+    <div class="section-title">Datenquellen</div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Strompreis</div>
+        <p class="muted small">Für „Günstigste Zeiten“. Mit Tibber kommen deine echten Endpreise (inkl. Netzentgelt und Steuern),
+          alternativ der Börsenpreis plus deine Aufschläge.</p>
+        <div class="seg" id="tariff-source" role="group" aria-label="Preisquelle">
+          <button data-v="none">Aus</button><button data-v="tibber">Tibber</button><button data-v="energy-charts">Börsenpreis</button>
+        </div>
+        <div id="tariff-tibber" hidden>
+          <div class="row">
+            <label style="flex:1">Tibber-Zugangstoken
+              <input type="password" id="tibber-token" autocomplete="off" placeholder="Token einfügen" maxlength="200"></label>
+          </div>
+          <p class="hint">Token erstellen unter <a href="https://developer.tibber.com/settings/access-token" target="_blank" rel="noopener noreferrer">developer.tibber.com</a>
+            (Anmelden → „Access Token“). Er wird nur auf deinem Server gespeichert und nie wieder angezeigt.
+            <span id="tibber-has-token"></span></p>
+        </div>
+        <div id="tariff-ec" hidden>
+          <div class="row">
+            <label>Gebotszone <select id="ec-zone">
+              <option value="DE-LU">Deutschland/Luxemburg</option><option value="AT">Österreich</option>
+              <option value="CH">Schweiz</option><option value="NL">Niederlande</option><option value="BE">Belgien</option>
+              <option value="FR">Frankreich</option><option value="PL">Polen</option><option value="CZ">Tschechien</option>
+              <option value="DK1">Dänemark West</option><option value="DK2">Dänemark Ost</option></select></label>
+            <label>MwSt. <span class="input-unit"><input type="number" id="ec-vat" min="0" max="50" step="1" class="narrow"><span>%</span></span></label>
+            <label>Aufschlag <span class="input-unit"><input type="number" id="ec-surcharge" min="-50" max="100" step="0.1" class="narrow"><span>ct/kWh</span></span></label>
+          </div>
+          <p class="hint">Börsenpreise (Day-Ahead) von <a href="https://www.energy-charts.info" target="_blank" rel="noopener noreferrer">Energy-Charts</a>
+            (Fraunhofer ISE). Aufschlag = alles, was auf den Börsenpreis kommt (Netzentgelt, Umlagen, Stromsteuer, Marge) – für die
+            Auswahl der günstigsten Stunden ist er egal, nur für die Anzeige und Preisgrenzen wichtig.</p>
+        </div>
+        <div class="actions"><button class="btn primary" id="tariff-save">Speichern</button></div>
+        <div class="status-line" id="tariff-status"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">PV-Prognose</div>
+        <p class="muted small">Lässt Netzladen ausfallen, wenn am nächsten Tag genug Sonne erwartet wird (Schwelle je Zeitplan).
+          Quelle: <a href="https://forecast.solar" target="_blank" rel="noopener noreferrer">forecast.solar</a> – dafür werden
+          Standort (auf ca. 1 km gerundet) und Anlagendaten dorthin übertragen.</p>
+        <label class="switch"><input type="checkbox" id="fc-enabled"><span class="slider"></span><span class="switch-label">PV-Prognose verwenden</span></label>
+        <div class="row">
+          <label>Breitengrad <input type="number" id="fc-lat" step="0.01" min="-90" max="90" class="narrow" placeholder="51,16"></label>
+          <label>Längengrad <input type="number" id="fc-lon" step="0.01" min="-180" max="180" class="narrow" placeholder="10,45"></label>
+          <button class="btn small" id="fc-locate" type="button">Standort ermitteln</button>
+        </div>
+        <div class="planes" id="fc-planes"></div>
+        <div class="actions">
+          <button class="btn small" id="fc-add-plane" type="button">+ Dachfläche</button>
+          <button class="btn primary" id="fc-save">Speichern</button>
+        </div>
+        <p class="hint">Ausrichtung: 0° = Süd, −90° = Ost, 90° = West. Neigung 0° = flach.</p>
+        <div class="status-line" id="fc-status"></div>
+      </div>
+    </div>
+
+    <details class="card explain">
+      <summary>So funktioniert das Netzladen</summary>
+      <ol>
+        <li><b>Sofort ab Fensterbeginn:</b> lädt zu Fensterbeginn los, bis das Ziel erreicht ist.</li>
+        <li><b>Fertig bis Fensterende:</b> rechnet aus Ladestand, Kapazität und Leistung (plus Reserve), wann es losgehen muss, damit das Ziel zum Fensterende erreicht ist.</li>
+        <li><b>Günstigste Zeiten:</b> wählt innerhalb des Fensters die billigsten Viertel-/Stunden, die für das Ziel nötig sind. Optional mit Preisgrenze. Ohne Preisdaten wird wie „Fertig bis Fensterende“ geladen.</li>
+        <li><b>PV-Schwelle:</b> Ist für den Tag des Fensterendes mehr PV-Ertrag vorhergesagt, entfällt das Laden.</li>
+        <li><b>Entladesperre:</b> Die Batterie wird im Fenster weder entladen noch aus dem Netz geladen – z. B. während das E-Auto lädt oder der Strom gerade billig ist.</li>
+        <li>Technisch: Das Tool sichert die Werte, setzt die SOC-Strategie auf <em>Extern</em> mit negativer Batterie-Sollleistung und stellt am Ende alles wieder her – auch nach einem Absturz beim nächsten Start. Geschrieben wird nur in den Arbeitsspeicher des Wechselrichters, nicht in den Flash.</li>
+      </ol>
+      <p><strong>Wichtig:</strong> Das Programm muss zu den Ladezeiten laufen – am besten per Docker auf dem Server.</p>
+    </details>
+  </section>
+
+  <!-- ======================= Einstellungen ======================= -->
+  <section id="tab-settings" class="tab" hidden>
+    <div class="card">
+      <div class="card-title">Einstellungen des Wechselrichters</div>
+      <p class="muted">Jede Änderung wird geprüft, geschrieben und anschließend zurückgelesen.
+        Sie gilt bis zum nächsten Neustart des Wechselrichters (wird nicht dauerhaft im Flash gespeichert).</p>
+      <div id="settings-list" class="settings-list"></div>
+    </div>
+    <div class="card note">
+      <strong>Warum sind nicht alle Parameter änderbar?</strong>
+      <p>Das RCT-Protokoll prüft geschriebene Werte nicht – ein falscher Wert wird einfach übernommen und kann den
+        Wechselrichter oder die Batterie beschädigen. Freigegeben sind deshalb nur Parameter, die etablierte Projekte
+        (evcc, rctpower_writesupport) seit Jahren gefahrlos schreiben. Netzschutz-Einstellungen
+        (Spannungs-/Frequenzgrenzen, NSM, FRT) sind nach VDE-AR-N 4105 Sache des Installateurs.
+        Alle übrigen Werte kannst du unter <a href="#" data-goto="params">Alle Parameter</a> live auslesen.</p>
+    </div>
+  </section>
+
+  <!-- ======================= Alle Parameter ======================= -->
+  <section id="tab-params" class="tab" hidden>
+    <div class="card">
+      <div class="card-head"><div class="card-title">Alle bekannten Parameter</div><span class="muted small" id="param-count"></span></div>
+      <div class="row filters">
+        <input type="search" id="param-search" placeholder="Suchen (Name oder Beschreibung) …">
+        <select id="param-group"></select>
+        <button class="btn" id="param-read">Angezeigte Werte lesen</button>
+      </div>
+      <p class="muted small">Nur lesend. Es werden höchstens 80 Werte auf einmal gelesen – grenze die Auswahl über Gruppe oder Suche ein.
+        Manche Objekte gibt es bei deinem Gerät nicht; sie bleiben leer.</p>
+      <div class="table-wrap"><table class="params">
+        <thead><tr><th>Name</th><th>Beschreibung</th><th class="num">Wert</th><th>Einheit</th></tr></thead>
+        <tbody id="param-body"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- ======================= Protokoll ======================= -->
+  <section id="tab-events" class="tab" hidden>
+    <div class="card">
+      <div class="card-title">Protokoll</div>
+      <ul class="events" id="events"></ul>
+    </div>
+  </section>
+
+  <!-- ======================= Verbindung ======================= -->
+  <section id="tab-connection" class="tab" hidden>
+    <div class="card">
+      <div class="card-title">Wechselrichter</div>
+      <div class="row">
+        <label>IP-Adresse oder Hostname <input type="text" id="cfg-host" placeholder="z. B. 192.168.1.50" autocomplete="off"></label>
+        <label>Port <input type="number" id="cfg-port" min="1" max="65535" value="8899"></label>
+        <label>Abfrage alle <span class="input-unit"><input type="number" id="cfg-poll" min="5" max="300" value="10"><span>s</span></span></label>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="cfg-save">Speichern</button>
+        <button class="btn" id="cfg-discover">Im Netzwerk suchen</button>
+        <span class="muted small" id="discover-result"></span>
+      </div>
+      <p class="muted small">Tipp: Möglichst keine anderen Programme (RCT-App, Home Assistant, evcc) gleichzeitig <em>schreiben</em> lassen –
+        sonst überschreiben sich die Programme gegenseitig.</p>
+    </div>
+    <div class="card" id="security-card">
+      <div class="card-title">Anmeldung &amp; Sicherheit</div>
+      <p class="muted small" id="sec-status"></p>
+      <div class="grid-2">
+        <form id="pw-form" autocomplete="on">
+          <h3 id="pw-title">Passwort ändern</h3>
+          <input type="text" name="username" value="admin" autocomplete="username" hidden>
+          <label id="pw-current-wrap">Aktuelles Passwort <input type="password" id="pw-current" autocomplete="current-password"></label>
+          <label>Neues Passwort <input type="password" id="pw-new" autocomplete="new-password" minlength="8"></label>
+          <label>Wiederholen <input type="password" id="pw-repeat" autocomplete="new-password" minlength="8"></label>
+          <div class="actions"><button class="btn primary" id="pw-save" type="submit">Passwort speichern</button></div>
+          <p class="hint">Mindestens 8 Zeichen. Danach werden alle anderen Geräte abgemeldet.</p>
+        </form>
+        <div>
+          <h3>Passkeys</h3>
+          <p class="muted small" id="pk-hint"></p>
+          <ul class="passkeys" id="pk-list"></ul>
+          <div class="row" id="pk-add-row">
+            <label style="flex:1">Name <input type="text" id="pk-name" maxlength="60" placeholder="z. B. iPhone, Windows Hello"></label>
+            <button class="btn" id="pk-add" type="button">Passkey hinzufügen</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card danger-zone">
+      <div class="card-title">Notfall</div>
+      <p>Stellt sofort den Normalbetrieb her: SOC-Strategie „Intern“, Batterie-Sollleistung 0 W, manuelle Steuerung beendet.</p>
+      <button class="btn danger" id="emergency">Normalbetrieb sofort herstellen</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="confirm">
+  <form method="dialog">
+    <h3 id="confirm-title">Bestätigen</h3>
+    <p id="confirm-text"></p>
+    <div class="actions right">
+      <button class="btn" value="cancel">Abbrechen</button>
+      <button class="btn primary" value="ok" id="confirm-ok">Übernehmen</button>
+    </div>
+  </form>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<template id="tpl-schedule">
+  <div class="sched">
+    <div class="sched-head">
+      <label class="switch" title="Ein/Aus"><input type="checkbox" data-f="enabled"><span class="slider"></span></label>
+      <input type="text" data-f="name" class="sched-name" maxlength="60" aria-label="Name">
+      <span class="sched-next muted small"></span>
+      <button class="icon-btn" data-act="delete" title="Zeitplan löschen" aria-label="Zeitplan löschen">✕</button>
+    </div>
+    <div class="sched-kind">
+      <div class="seg" data-seg="action" role="group" aria-label="Aktion"><button data-v="charge">Laden</button><button data-v="hold">Entladesperre</button></div>
+      <div class="seg" data-seg="repeat" role="group" aria-label="Wiederholung"><button data-v="weekly">Wöchentlich</button><button data-v="once">Einmalig</button></div>
+    </div>
+    <div class="days"></div>
+    <div class="row once-row"><label>am <input type="date" data-f="date"></label></div>
+    <div class="row">
+      <label>von <input type="time" data-f="start"></label>
+      <label>bis <input type="time" data-f="end"></label>
+      <label class="charge-only">Ziel <span class="input-unit"><input type="number" data-f="target_soc" min="10" max="100" step="5" class="narrow"><span>%</span></span></label>
+      <label class="charge-only">Leistung <span class="input-unit"><input type="number" data-f="power_w" min="100" max="30000" step="100"><span>W</span></span></label>
+    </div>
+    <div class="row charge-only">
+      <label>Strategie <select data-f="strategy">
+        <option value="immediate">Sofort ab Fensterbeginn</option>
+        <option value="deadline">Fertig bis Fensterende</option>
+        <option value="cheapest">Günstigste Zeiten (dynamischer Tarif)</option></select></label>
+      <label class="cheapest-only">Preisgrenze <span class="input-unit"><input type="number" data-f="max_price_ct" step="0.5" min="-100" max="200" class="narrow" placeholder="keine"><span>ct/kWh</span></span></label>
+      <label>Entfällt ab PV-Prognose <span class="input-unit"><input type="number" data-f="pv_skip_kwh" step="1" min="0" max="500" class="narrow" placeholder="nie"><span>kWh</span></span></label>
+    </div>
+    <div class="sched-strategy-hint charge-only"></div>
+    <label class="inline-check charge-only"><input type="checkbox" data-f="hold_after_target"> nach Erreichen des Ziels bis Fensterende nicht entladen</label>
+  </div>
+</template>
+
+<script src="/static/webauthn.js"></script>
+<script src="/static/chart.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
