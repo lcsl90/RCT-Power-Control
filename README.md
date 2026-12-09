@@ -17,6 +17,15 @@ Lokale Steuerung für RCT-Power-Wechselrichter (Power Storage DC/AC) und RCT-Bat
 - **Alle Parameter**: rund 830 bekannte Werte des Wechselrichters durchsuchen und live auslesen
 - **Anmeldung** mit Passwort und Passkeys, **Docker**-Image für den Heimserver
 
+## So sieht es aus
+
+![Übersicht: Ladezustand, Leistungen, Verlauf der letzten 24 Stunden und Zellspannungen je Batteriemodul](docs/screenshots/uebersicht.png)
+
+<p>
+  <img src="docs/screenshots/netzladen.png" width="49%" alt="Netzladen: sofort laden oder Entladen sperren, Ladeplan mit Strompreis und Wochenvorschau">
+  <img src="docs/screenshots/einstellungen.png" width="49%" alt="Einstellungen des Wechselrichters mit aktuellem Wert, Werkseinstellung und Prüfung vor dem Schreiben">
+</p>
+
 ## Starten
 
 Voraussetzung: Python 3.10 oder neuer. Im Projektordner in PowerShell:
