@@ -19,7 +19,7 @@ from .access import AccessPolicy, SessionAccess
 from .auth import AuthManager
 from .params import SETTINGS, ValidationError
 from .service import Conflict, Controller
-from .storage import ForecastConfig, InverterConfig, Schedule, TariffConfig
+from .storage import ForecastConfig, InverterConfig, Schedule, TariffConfig, valid_host
 
 WEB_DIR = Path(__file__).parent / "web"
 CSRF_HEADER = "x-rct-control"
@@ -279,7 +279,7 @@ def create_app(controller: Controller, *, bind_host: str = "127.0.0.1", auth: Au
     @app.put("/api/config")
     async def put_config(req: ConnectionUpdate) -> dict:
         host = req.host.strip()
-        if host and not _valid_host(host):
+        if host and not valid_host(host):
             raise bad(ValueError("Ungültige Adresse"))
         cfg = controller.cfg.model_copy(update={
             "inverter": InverterConfig(host=host, port=req.port), "poll_seconds": req.poll_seconds})
@@ -301,16 +301,6 @@ def create_app(controller: Controller, *, bind_host: str = "127.0.0.1", auth: Au
 
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
     return app
-
-
-def _valid_host(host: str) -> bool:
-    try:
-        ipaddress.ip_address(host)
-        return True
-    except ValueError:
-        pass
-    labels = host.split(".")
-    return all(lbl and len(lbl) <= 63 and all(ch.isalnum() or ch == "-" for ch in lbl) for lbl in labels)
 
 
 def _local_networks() -> list[ipaddress.IPv4Network]:

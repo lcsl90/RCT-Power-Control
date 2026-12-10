@@ -1,6 +1,7 @@
 """Konfiguration, Laufzeitzustand und Verlauf als JSON-Dateien im Datenordner."""
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
 import os
@@ -93,6 +94,17 @@ class ForecastConfig(BaseModel):
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
     planes: list[PvPlane] = Field(default_factory=list, max_length=4)
+
+
+def valid_host(host: str) -> bool:
+    """IP-Adresse (v4/v6) oder Hostname – ohne Schema, Port oder Pfad."""
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        pass
+    labels = host.split(".")
+    return all(lbl and len(lbl) <= 63 and all(ch.isalnum() or ch == "-" for ch in lbl) for lbl in labels)
 
 
 class InverterConfig(BaseModel):
