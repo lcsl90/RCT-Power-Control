@@ -16,6 +16,7 @@ Lokale Steuerung für RCT-Power-Wechselrichter (Power Storage DC/AC) und RCT-Bat
 - **Einstellungen**: SOC-Grenzen, Erhaltungsladung, Notstrom-Reserve, Einspeisebegrenzung u. a. – mit Prüfung und Rücklesen
 - **Alle Parameter**: rund 830 bekannte Werte des Wechselrichters durchsuchen und live auslesen
 - **Anmeldung** mit Passwort und Passkeys, **Docker**-Image für den Heimserver
+- **Home-Assistant-App**: die komplette Oberfläche als eigene Seite in Home Assistant, angemeldet über Home Assistant
 
 ## So sieht es aus
 
@@ -117,6 +118,33 @@ seinen Zustand über `/api/health`.
 Alle Startoptionen gibt es auch als Umgebungsvariablen: `RCTCONTROL_INVERTER`, `RCTCONTROL_BIND`, `RCTCONTROL_PORT`,
 `RCTCONTROL_DATA`, `RCTCONTROL_PASSWORD`, `RCTCONTROL_READ_ONLY`, `RCTCONTROL_PUBLIC_URL`, `RCTCONTROL_TRUSTED_PROXIES`.
 
+## In Home Assistant als App
+
+RCT Control lässt sich als App (früher „Add-on“) in Home Assistant OS bzw. Supervised installieren. Die komplette
+Oberfläche erscheint dann als eigene Seite in der Seitenleiste – am Rechner wie in der Companion-App.
+
+[![Repository in Home Assistant hinzufügen](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Flcsl90%2FRCT-Power-Control)
+
+1. Den Knopf oben nutzen – oder in Home Assistant unter *Einstellungen → Apps → App installieren → ⋮ →
+   Repositories* die Adresse `https://github.com/lcsl90/RCT-Power-Control` eintragen.
+2. **RCT Control** installieren, starten und **In der Seitenleiste anzeigen** einschalten.
+3. In RCT Control unter *System* die IP des Wechselrichters eintragen (oder in der Konfiguration der App).
+
+Angemeldet wird über Home Assistant (nur Administratoren sehen die Seite); RCT Control nimmt dort nur Anfragen über
+den Ingress-Proxy des Supervisors an und öffnet keinen Port ins Heimnetz. Eigenes Passwort und Passkeys entfallen.
+Daten liegen im Datenordner der App und sind in den Backups von Home Assistant enthalten. Optionen und Hinweise
+stehen im Reiter *Dokumentation* der App ([DOCS.md](home-assistant/rct_control/DOCS.md)).
+
+Die App braucht Home Assistant auf **amd64** oder **aarch64** (z. B. Raspberry Pi 4/5, Home Assistant Green/Yellow).
+
+**Für Entwickler – neue Version veröffentlichen:** Version in `home-assistant/rct_control/config.yaml`,
+`pyproject.toml` und `rctcontrol/__init__.py` erhöhen und in `home-assistant/rct_control/CHANGELOG.md` beschreiben (ein
+Test prüft, dass alles zusammenpasst). Nach dem Merge auf `main` baut die CI das Image für beide Architekturen und
+legt es unter `ghcr.io/lcsl90/rct-control-homeassistant:<version>` ab; Home Assistant bietet dann das Update an. Eine
+bereits veröffentlichte Version wird nie überschrieben. Nach dem allerersten Build einmalig auf GitHub unter
+*Packages → rct-control-homeassistant → Package settings* die Sichtbarkeit auf **Public** stellen – sonst kann
+Home Assistant das Image nicht laden.
+
 ## Anmeldung: Passwort und Passkeys
 
 Sobald die Oberfläche im Netzwerk erreichbar ist (`--bind 0.0.0.0`, im Docker-Container immer), ist ein Passwort
@@ -176,8 +204,10 @@ Oberfläche geändert. Die Windows-Firewall fragt beim ersten Start nach.
 - `rctcontrol/` – Programm (Protokoll, Netzlade-Logik, Webserver, Oberfläche, Simulator)
 - `data/` – Einstellungen (`config.json`), Laufzeitzustand (`state.json`), Protokoll, Verlauf, Strompreise,
   Anmeldung (`auth.json`, `sessions.json` – nur Hashes), Logdatei
-- `Dockerfile`, `docker-compose.yml`, `.env.example` – Betrieb auf dem Server
-- `tests/` – automatische Tests gegen den simulierten Wechselrichter: `.\.venv\Scripts\python.exe -m pip install pytest pytest-asyncio` und dann `.\.venv\Scripts\python.exe -m pytest`
+- `Dockerfile` (Ziele `standalone` und `homeassistant`), `docker-compose.yml`, `.env.example` – Betrieb auf dem Server
+- `repository.yaml`, `home-assistant/rct_control/` – Home-Assistant-App (Beschreibung, Doku, Icon, Übersetzungen)
+- `.github/workflows/` – Tests und Image der App
+- `tests/` – automatische Tests gegen den simulierten Wechselrichter: `.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt` und dann `.\.venv\Scripts\python.exe -m pytest`
 
 ## Hinweise
 
