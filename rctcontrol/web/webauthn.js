@@ -68,17 +68,17 @@ const Passkey = (() => {
     : e && e.name === "InvalidStateError" ? "Dieser Passkey ist schon registriert" : (e && e.message) || String(e));
 
   async function register(name) {
-    const { challenge_id, options } = await post("/api/auth/passkey/register/options");
+    const { challenge_id, options } = await post("api/auth/passkey/register/options");
     let cred;
     try { cred = await navigator.credentials.create({ publicKey: creationOptions(options) }); } catch (e) { throw new Error(friendly(e)); }
-    return post("/api/auth/passkey/register/verify", { challenge_id, credential: toJSON(cred), name });
+    return post("api/auth/passkey/register/verify", { challenge_id, credential: toJSON(cred), name });
   }
 
   async function login(remember) {
-    const { challenge_id, options } = await post("/api/auth/passkey/login/options");
+    const { challenge_id, options } = await post("api/auth/passkey/login/options");
     let cred;
     try { cred = await navigator.credentials.get({ publicKey: requestOptions(options) }); } catch (e) { throw new Error(friendly(e)); }
-    return post("/api/auth/passkey/login/verify", { challenge_id, credential: toJSON(cred), remember });
+    return post("api/auth/passkey/login/verify", { challenge_id, credential: toJSON(cred), remember });
   }
 
   return { supported, register, login };

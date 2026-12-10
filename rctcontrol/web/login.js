@@ -3,10 +3,10 @@
 (async () => {
   const $ = (s) => document.querySelector(s);
   const err = $("#err");
-  const done = () => { location.replace("/"); };
+  const done = () => { location.replace("./"); };
 
   let status = {};
-  try { status = await (await fetch("/api/auth/status")).json(); } catch { /* egal */ }
+  try { status = await (await fetch("api/auth/status")).json(); } catch { /* egal */ }
   if (!status.enabled || status.logged_in) { done(); return; }
   const pkPrimary = status.passkeys_possible && status.passkey_count > 0 && Passkey.supported();
   $("#pk-block").hidden = !pkPrimary;
@@ -18,7 +18,7 @@
     const btn = $("#pw-login");
     btn.disabled = true;
     try {
-      const res = await fetch("/api/auth/login", {
+      const res = await fetch("api/auth/login", {
         method: "POST", headers: { "Content-Type": "application/json", "X-RCT-Control": "1" },
         body: JSON.stringify({ password: $("#password").value, remember: $("#remember").checked }),
       });

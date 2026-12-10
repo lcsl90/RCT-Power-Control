@@ -51,8 +51,8 @@ async function api(method, path, body) {
   });
   let data = null;
   try { data = await res.json(); } catch { /* leer */ }
-  if (res.status === 401 && !path.startsWith("/api/auth/")) {
-    location.replace("/login");
+  if (res.status === 401 && !path.startsWith("api/auth/")) {
+    location.replace("login");
     throw new Error("Bitte anmelden");
   }
   if (!res.ok) {
@@ -113,7 +113,7 @@ let state = null;
 
 async function refreshState() {
   try {
-    state = await api("GET", "/api/state");
+    state = await api("GET", "api/state");
     renderState();
   } catch (e) {
     const c = $("#conn");
@@ -259,7 +259,7 @@ async function loadModules() {
   if (modulesLoading) return;
   modulesLoading = true;
   try {
-    const d = await api("GET", "/api/modules");
+    const d = await api("GET", "api/modules");
     renderModules(d);
     // Direkt nach dem Start kennt der Server die Module noch nicht – kurz danach erneut fragen.
     if (!(d.modules || []).length && modulesRetries++ < 6) setTimeout(loadModules, 5000);
@@ -382,7 +382,7 @@ function renderBanner() {
     const stop = document.createElement("button");
     stop.className = "btn small";
     stop.textContent = ctl.manual.mode === "normal" ? "Pause beenden" : "Manuelle Steuerung beenden";
-    stop.onclick = () => guarded(stop, async () => { await api("DELETE", "/api/manual"); await refreshState(); toast("Manuelle Steuerung beendet"); });
+    stop.onclick = () => guarded(stop, async () => { await api("DELETE", "api/manual"); await refreshState(); toast("Manuelle Steuerung beendet"); });
     actions.append(stop);
   }
   if (!ctl.manual && ctl.desired !== "normal") {
@@ -390,7 +390,7 @@ function renderBanner() {
     pause.className = "btn small";
     pause.textContent = "Dieses Fenster überspringen";
     pause.onclick = () => guarded(pause, async () => {
-      await api("POST", "/api/manual", { mode: "normal" });
+      await api("POST", "api/manual", { mode: "normal" });
       await refreshState();
       toast("Zeitplan bis Fensterende pausiert");
     });
@@ -471,7 +471,7 @@ let historyLoadedAt = 0;
 async function loadHistory(force = false) {
   if (!force && Date.now() - historyLoadedAt < 55000) return;
   historyLoadedAt = Date.now();
-  try { histChart.setData(await api("GET", "/api/history?hours=168")); } catch { /* egal */ }
+  try { histChart.setData(await api("GET", "api/history?hours=168")); } catch { /* egal */ }
 }
 
 /* ================================================================ Netzladen */
@@ -616,7 +616,7 @@ $("#sched-save").onclick = async (e) => {
       if (s.start === s.end) throw new Error(`„${s.name}“: Start und Ende sind gleich`);
     }
     const payload = schedules.map(({ active, next_start, next_end, ...rest }) => rest);
-    await api("PUT", "/api/schedules", payload);
+    await api("PUT", "api/schedules", payload);
     schedulesDirty = false;
     lastSchedKey = "";
     $("#sched-dirty").textContent = "";
@@ -673,7 +673,7 @@ async function loadPlan(force = false) {
   if (!force && Date.now() - planLoadedAt < 30000 && plan) return;
   planLoadedAt = Date.now();
   try {
-    plan = await api("GET", "/api/plan");
+    plan = await api("GET", "api/plan");
   } catch { return; }
   priceChart.setData(plan.prices.map((p) => ({ t: Date.parse(p.start) / 1000, t1: Date.parse(p.end) / 1000, ct: p.ct })));
   renderPlanMeta();
@@ -753,7 +753,7 @@ function renderWeek() {
 }
 
 $("#plan-refresh").onclick = (e) => guarded(e.target, async () => {
-  const r = await api("POST", "/api/extras/refresh");
+  const r = await api("POST", "api/extras/refresh");
   await refreshState();
   await loadPlan(true);
   const errs = [r.tariff && r.tariff.error, r.forecast && r.forecast.error].filter(Boolean);
@@ -777,7 +777,7 @@ function statusLine(el, info, okText) {
 
 async function loadTariff() {
   try {
-    const t = await api("GET", "/api/tariff");
+    const t = await api("GET", "api/tariff");
     showTariffSource(t.source);
     $("#ec-zone").value = t.bidding_zone;
     $("#ec-vat").value = t.vat_pct;
@@ -796,9 +796,9 @@ $("#tariff-save").onclick = (e) => guarded(e.target, async () => {
   const tok = $("#tibber-token").value.trim();
   if (tok) body.tibber_token = tok;
   if (tariffSource === "tibber" && !tok && !$("#tibber-has-token").textContent) throw new Error("Bitte den Tibber-Token eintragen");
-  await api("PUT", "/api/tariff", body);
+  await api("PUT", "api/tariff", body);
   toast("Strompreis-Quelle gespeichert – Preise werden abgerufen …");
-  await api("POST", "/api/extras/refresh");
+  await api("POST", "api/extras/refresh");
   await Promise.all([loadTariff(), refreshState()]);
   await loadPlan(true);
   if (state.tariff && state.tariff.error) toast(state.tariff.error, true);
@@ -829,7 +829,7 @@ function renderPlanes() {
 
 async function loadForecast() {
   try {
-    const f = await api("GET", "/api/forecast");
+    const f = await api("GET", "api/forecast");
     $("#fc-enabled").checked = f.enabled;
     $("#fc-lat").value = f.latitude ?? "";
     $("#fc-lon").value = f.longitude ?? "";
@@ -855,9 +855,9 @@ $("#fc-save").onclick = (e) => guarded(e.target, async () => {
   const lat = $("#fc-lat").value, lon = $("#fc-lon").value;
   const enabled = $("#fc-enabled").checked;
   if (enabled && (lat === "" || lon === "" || !planes.length)) throw new Error("Für die Prognose Standort und mindestens eine Dachfläche angeben");
-  await api("PUT", "/api/forecast", { enabled, latitude: lat === "" ? null : Number(lat), longitude: lon === "" ? null : Number(lon), planes });
+  await api("PUT", "api/forecast", { enabled, latitude: lat === "" ? null : Number(lat), longitude: lon === "" ? null : Number(lon), planes });
   toast(enabled ? "PV-Prognose gespeichert – wird abgerufen …" : "PV-Prognose ausgeschaltet");
-  if (enabled) await api("POST", "/api/extras/refresh");
+  if (enabled) await api("POST", "api/extras/refresh");
   await Promise.all([loadForecast(), refreshState()]);
   await loadPlan(true);
 });
@@ -865,14 +865,19 @@ $("#fc-save").onclick = (e) => guarded(e.target, async () => {
 /* ---------------------------------------------------------------- Anmeldung & Sicherheit */
 let authStatus = null;
 async function loadAuthStatus() {
-  try { authStatus = await api("GET", "/api/auth/status"); } catch { authStatus = null; }
-  $("#logout").hidden = !(authStatus && authStatus.enabled);
+  try { authStatus = await api("GET", "api/auth/status"); } catch { authStatus = null; }
+  // Als Home-Assistant-App meldet Home Assistant an; die Gerätesuche sähe nur das interne App-Netz
+  const ingress = Boolean(authStatus && authStatus.ingress);
+  $("#logout").hidden = ingress || !(authStatus && authStatus.enabled);
+  $("#security-card").hidden = ingress;
+  $("#cfg-discover").hidden = ingress;
+  $("#ha-hint").hidden = !ingress;
   return authStatus;
 }
 
 async function loadSecurity() {
   const a = await loadAuthStatus();
-  if (!a) return;
+  if (!a || a.ingress) return;
   $("#pw-title").textContent = a.enabled ? "Passwort ändern" : "Passwort festlegen";
   $("#pw-current-wrap").hidden = !a.enabled;
   $("#sec-status").textContent = a.enabled
@@ -886,14 +891,14 @@ async function loadSecurity() {
   $("#pk-add-row").hidden = !can || !a.enabled;
   if (can && !a.enabled) $("#pk-hint").innerHTML += " Lege dafür zuerst ein Passwort fest.";
   try {
-    const list = await api("GET", "/api/auth/passkeys");
+    const list = await api("GET", "api/auth/passkeys");
     $("#pk-list").innerHTML = list.length ? list.map((p) => `<li><span class="pk-name">🔑 ${esc(p.name)}</span>
       <span class="pk-meta">angelegt ${esc(fmtWhen(new Date(p.created * 1000).toISOString()))}${p.last_used ? ` · zuletzt ${esc(fmtWhen(new Date(p.last_used * 1000).toISOString()))}` : ""}</span>
       <button class="icon-btn" data-pk="${esc(p.id)}" title="Passkey löschen" aria-label="Passkey löschen">✕</button></li>`).join("")
       : (can ? '<li class="muted small">Noch kein Passkey angelegt.</li>' : "");
     $$("#pk-list [data-pk]").forEach((b) => b.addEventListener("click", () => guarded(b, async () => {
       if (!(await confirmDialog("Passkey löschen?", "Mit diesem Passkey kann man sich danach nicht mehr anmelden.", "Löschen"))) return;
-      await api("DELETE", `/api/auth/passkeys/${encodeURIComponent(b.dataset.pk)}`);
+      await api("DELETE", `api/auth/passkeys/${encodeURIComponent(b.dataset.pk)}`);
       await loadSecurity();
       toast("Passkey gelöscht");
     })));
@@ -906,7 +911,7 @@ $("#pw-form").addEventListener("submit", (e) => {
     const nw = $("#pw-new").value, rep = $("#pw-repeat").value;
     if (nw !== rep) throw new Error("Die neuen Passwörter stimmen nicht überein");
     if (nw.length < 8) throw new Error("Mindestens 8 Zeichen");
-    const r = await api("POST", "/api/auth/password", { current: $("#pw-current").value, new: nw });
+    const r = await api("POST", "api/auth/password", { current: $("#pw-current").value, new: nw });
     ["#pw-current", "#pw-new", "#pw-repeat"].forEach((s) => { $(s).value = ""; });
     await loadSecurity();
     toast(r.first ? "Passwort festgelegt – die Oberfläche ist jetzt geschützt" : "Passwort geändert, andere Geräte abgemeldet");
@@ -921,12 +926,12 @@ $("#pk-add").onclick = (e) => guarded(e.target, async () => {
 });
 
 $("#logout").onclick = (e) => guarded(e.target, async () => {
-  await api("POST", "/api/auth/logout");
-  location.replace("/login");
+  await api("POST", "api/auth/logout");
+  location.replace("login");
 });
 
 $("#auto-enabled").onchange = (e) => guarded(null, async () => {
-  await api("PUT", "/api/automation", { automation_enabled: e.target.checked });
+  await api("PUT", "api/automation", { automation_enabled: e.target.checked });
   await refreshState();
   toast(e.target.checked ? "Zeitpläne eingeschaltet" : "Zeitpläne ausgeschaltet");
 });
@@ -934,7 +939,7 @@ $("#auto-enabled").onchange = (e) => guarded(null, async () => {
 $("#max-power").addEventListener("input", (e) => { e.target.dataset.touched = "1"; });
 $("#max-power-save").onclick = (e) => guarded(e.target, async () => {
   const v = Number($("#max-power").value);
-  await api("PUT", "/api/automation", { max_charge_power_w: v });
+  await api("PUT", "api/automation", { max_charge_power_w: v });
   delete $("#max-power").dataset.touched;
   await refreshState();
   toast(`Maximale Ladeleistung: ${fmtW(v)}`);
@@ -958,14 +963,14 @@ $("#m-charge").onclick = (e) => guarded(e.target, async () => {
     (until ? ` oder spätestens ${fmtWhen(until)}.` : ".") +
     "\n\nDanach übernimmt wieder die Automatik des Wechselrichters.", "Laden starten");
   if (!ok) return;
-  await api("POST", "/api/manual", { mode: "charge", power_w: power, target_soc: target, until });
+  await api("POST", "api/manual", { mode: "charge", power_w: power, target_soc: target, until });
   await refreshState();
   toast("Laden gestartet");
 });
 
 $("#m-hold").onclick = (e) => guarded(e.target, async () => {
   const until = untilFrom("#h-until-on", "#h-until");
-  await api("POST", "/api/manual", { mode: "hold", until });
+  await api("POST", "api/manual", { mode: "hold", until });
   await refreshState();
   toast("Entladesperre aktiv");
 });
@@ -974,7 +979,7 @@ $("#m-hold").onclick = (e) => guarded(e.target, async () => {
 let settings = [];
 async function loadSettings() {
   try {
-    settings = await api("GET", "/api/settings");
+    settings = await api("GET", "api/settings");
     renderSettings();
   } catch (e) { toast(e.message, true); }
 }
@@ -1044,7 +1049,7 @@ async function applySetting(s, row, btn) {
     (s.warning ? `\n\n⚠ ${s.warning}` : ""));
   if (!ok) return;
   await guarded(btn, async () => {
-    const res = await api("PUT", "/api/settings", { name: s.name, value });
+    const res = await api("PUT", "api/settings", { name: s.name, value });
     s.value = res.value;
     $("[data-current]", row).textContent = settingDisplay(s, res.value);
     toast(`${s.label}: ${settingDisplay(s, res.value)} übernommen`);
@@ -1058,7 +1063,7 @@ const paramValues = {};
 async function loadCatalog() {
   if (catalog) return;
   try {
-    catalog = await api("GET", "/api/catalog");
+    catalog = await api("GET", "api/catalog");
   } catch (e) { toast(e.message, true); return; }
   const groups = [...new Map(catalog.map((c) => [c.group, c.group_label])).entries()].sort((a, b) => a[1].localeCompare(b[1], "de"));
   const sel = $("#param-group");
@@ -1105,7 +1110,7 @@ $("#param-read").onclick = (e) => guarded(e.target, async () => {
   if (list.length > 80) throw new Error(`${list.length} Werte ausgewählt – bitte auf höchstens 80 eingrenzen`);
   e.target.textContent = "Lese …";
   try {
-    Object.assign(paramValues, await api("POST", "/api/params/read", { names: list.map((c) => c.name) }));
+    Object.assign(paramValues, await api("POST", "api/params/read", { names: list.map((c) => c.name) }));
   } finally { e.target.textContent = "Angezeigte Werte lesen"; }
   renderParams();
 });
@@ -1113,7 +1118,7 @@ $("#param-read").onclick = (e) => guarded(e.target, async () => {
 /* ================================================================ Protokoll */
 async function loadEvents() {
   try {
-    const ev = await api("GET", "/api/events");
+    const ev = await api("GET", "api/events");
     $("#events").innerHTML = ev.length ? ev.map((e) => `
       <li class="${esc(e.level)}"><time>${esc(new Date(e.t).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }))}</time>
       <span>${esc(e.text)}</span></li>`).join("") : '<li><span class="muted">Noch keine Einträge.</span></li>';
@@ -1123,7 +1128,7 @@ async function loadEvents() {
 /* ================================================================ Verbindung */
 async function loadConfig() {
   try {
-    const c = await api("GET", "/api/config");
+    const c = await api("GET", "api/config");
     $("#cfg-host").value = c.host;
     $("#cfg-port").value = c.port;
     $("#cfg-poll").value = c.poll_seconds;
@@ -1131,14 +1136,14 @@ async function loadConfig() {
 }
 
 $("#cfg-save").onclick = (e) => guarded(e.target, async () => {
-  await api("PUT", "/api/config", { host: $("#cfg-host").value.trim(), port: Number($("#cfg-port").value), poll_seconds: Number($("#cfg-poll").value) });
+  await api("PUT", "api/config", { host: $("#cfg-host").value.trim(), port: Number($("#cfg-port").value), poll_seconds: Number($("#cfg-poll").value) });
   toast("Verbindung gespeichert");
   setTimeout(refreshState, 1500);
 });
 
 $("#cfg-discover").onclick = (e) => guarded(e.target, async () => {
   $("#discover-result").textContent = "Suche läuft (ca. 5 Sekunden) …";
-  const res = await api("POST", "/api/discover");
+  const res = await api("POST", "api/discover");
   const box = $("#discover-result");
   box.innerHTML = "";
   if (!res.found.length) { box.textContent = "Kein Gerät mit offenem RCT-Port (8899) gefunden."; return; }
@@ -1156,7 +1161,7 @@ $("#emergency").onclick = (e) => guarded(e.target, async () => {
     "Setzt SOC-Strategie auf „Intern“ und die Batterie-Sollleistung auf 0 W. Laufendes Netzladen und manuelle Steuerung werden beendet.",
     "Jetzt herstellen");
   if (!ok) return;
-  await api("POST", "/api/emergency");
+  await api("POST", "api/emergency");
   await refreshState();
   toast("Normalbetrieb hergestellt");
 });
