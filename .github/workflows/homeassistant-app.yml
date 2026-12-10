@@ -1,0 +1,94 @@
+# Tests bei jedem Push und Pull Request. Das Image der Home-Assistant-App (amd64 + aarch64) wird bei
+# jedem Lauf gebaut, veröffentlicht aber nur auf main und nur, wenn es die Version in
+# home-assistant/rct_control/config.yaml noch nicht gibt – eine veröffentlichte Version bleibt unverändert.
+name: Tests und Home-Assistant-App
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Veröffentlichen auf main nie mittendrin abbrechen
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]   # 3.11: Minimum von rctclient · 3.13: wie im Image
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  app-image:
+    name: Image der Home-Assistant-App
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUBLISH: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Version und Image aus config.yaml lesen
+        id: app
+        run: |
+          version="$(yq -r '.version' home-assistant/rct_control/config.yaml)"
+          image="$(yq -r '.image' home-assistant/rct_control/config.yaml)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Ungültige Version: $version"; exit 1; }
+          [[ "$image" =~ ^ghcr\.io/[a-z0-9._/-]+$ ]] || { echo "::error::Ungültiges Image: $image"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "ref=$image:$version" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Bei der GitHub Container Registry anmelden
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Ist diese Version schon veröffentlicht?
+        id: published
+        if: env.PUBLISH == 'true'
+        env:
+          REF: ${{ steps.app.outputs.ref }}
+        run: |
+          if docker buildx imagetools inspect "$REF" > /dev/null 2>&1; then
+            echo "::notice::$REF gibt es schon – wird nicht überschrieben. Für ein Update die Version erhöhen."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Bauen und (auf main) veröffentlichen
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: homeassistant
+          platforms: linux/amd64,linux/arm64
+          build-args: BUILD_VERSION=${{ steps.app.outputs.version }}
+          tags: ${{ steps.app.outputs.ref }}
+          push: ${{ env.PUBLISH == 'true' && steps.published.outputs.exists == 'false' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
