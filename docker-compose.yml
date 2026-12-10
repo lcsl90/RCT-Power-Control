@@ -4,7 +4,9 @@
 #          docker compose run --rm -e RCTCONTROL_PASSWORD='neues-passwort' rct-control python -m rctcontrol --reset-password
 services:
   rct-control:
-    build: .
+    build:
+      context: .
+      target: standalone
     image: rct-control:latest
     container_name: rct-control
     restart: unless-stopped

@@ -10,3 +10,6 @@ tests
 .env
 start.ps1
 autostart.ps1
+home-assistant
+.github
+docs

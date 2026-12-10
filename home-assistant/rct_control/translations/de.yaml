@@ -1,0 +1,14 @@
+configuration:
+  inverter_host:
+    name: Wechselrichter (IP-Adresse oder Hostname)
+    description: >-
+      Wird bei jedem Start der App übernommen, z. B. 192.168.1.50. Leer lassen, um die Adresse in
+      RCT Control unter „System“ einzutragen.
+  read_only:
+    name: Nur lesen
+    description: >-
+      Es wird garantiert nichts an den Wechselrichter geschrieben – Zeitpläne, Netzladen und
+      Einstellungen sind dann abgeschaltet.
+  debug_logging:
+    name: Ausführliches Protokoll
+    description: Schreibt zusätzliche Details ins Protokoll der App, etwa für die Fehlersuche.

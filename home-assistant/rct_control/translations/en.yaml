@@ -1,0 +1,13 @@
+configuration:
+  inverter_host:
+    name: Inverter (IP address or host name)
+    description: >-
+      Applied on every start of the app, e.g. 192.168.1.50. Leave empty to enter the address in
+      RCT Control under "System".
+  read_only:
+    name: Read only
+    description: >-
+      Nothing is ever written to the inverter – schedules, grid charging and settings are switched off.
+  debug_logging:
+    name: Verbose log
+    description: Writes additional details to the app log, e.g. for troubleshooting.
