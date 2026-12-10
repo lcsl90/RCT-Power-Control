@@ -118,3 +118,12 @@ def test_standalone_mode_is_unchanged(tmp_path, captured):
     assert captured["args"].bind == "127.0.0.1"
     with pytest.raises(SystemExit, match="Passwort"):
         entry.main(["--data", str(tmp_path), "--bind", "0.0.0.0"])
+
+
+def test_app_mode_never_trusts_forwarded_headers():
+    """Würde uvicorn X-Forwarded-For auswerten, könnte sich jeder als Supervisor (172.30.32.2) ausgeben."""
+    import argparse
+    args = argparse.Namespace(bind="0.0.0.0", port=8765, homeassistant=True, trusted_proxies="*")
+    assert entry._server_config(object(), args).proxy_headers is False
+    args.homeassistant = False
+    assert entry._server_config(object(), args).proxy_headers is True

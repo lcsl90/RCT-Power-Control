@@ -136,6 +136,13 @@ def _setup_logging(data_dir: Path, verbose: bool) -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
+def _server_config(app, args: argparse.Namespace) -> uvicorn.Config:
+    # log_config=None: uvicorn nutzt unser Logging (wichtig unter pythonw ohne Konsole).
+    # Als App keine Proxy-Header auswerten: Die Ingress-Prüfung braucht die echte Absenderadresse.
+    return uvicorn.Config(app, host=args.bind, port=args.port, log_config=None,
+                          proxy_headers=not args.homeassistant, forwarded_allow_ips=args.trusted_proxies)
+
+
 async def _run(args: argparse.Namespace, data_dir: Path, auth: AuthManager | None,
                access: AccessPolicy | None) -> None:
     sim = None
@@ -168,11 +175,7 @@ async def _run(args: argparse.Namespace, data_dir: Path, auth: AuthManager | Non
               flush=True)
         if args.open:
             asyncio.get_running_loop().call_later(1.5, webbrowser.open, url)
-    # log_config=None: uvicorn nutzt unser Logging (wichtig unter pythonw ohne Konsole).
-    # Als App keine Proxy-Header auswerten: Die Ingress-Prüfung braucht die echte Absenderadresse.
-    server = uvicorn.Server(uvicorn.Config(app, host=args.bind, port=args.port, log_config=None,
-                                           proxy_headers=not args.homeassistant,
-                                           forwarded_allow_ips=args.trusted_proxies))
+    server = uvicorn.Server(_server_config(app, args))
     try:
         await server.serve()
     finally:
