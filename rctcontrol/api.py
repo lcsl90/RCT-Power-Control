@@ -10,20 +10,19 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Body, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError as PydanticValidationError
 
 from . import params
-from .auth import SESSION_COOKIE, AuthManager
-from .auth_routes import PUBLIC_PATHS, PUBLIC_PREFIXES, build_router
+from .access import AccessPolicy, SessionAccess
+from .auth import AuthManager
 from .params import SETTINGS, ValidationError
 from .service import Conflict, Controller
 from .storage import ForecastConfig, InverterConfig, Schedule, TariffConfig
 
 WEB_DIR = Path(__file__).parent / "web"
 CSRF_HEADER = "x-rct-control"
-_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "[::1]", "::1"}
 
 
 class ManualRequest(BaseModel):
@@ -62,9 +61,12 @@ class TariffUpdate(BaseModel):
 
 
 def create_app(controller: Controller, *, bind_host: str = "127.0.0.1", auth: AuthManager | None = None,
-               public_url: str | None = None) -> FastAPI:
-    loopback_only = bind_host in ("127.0.0.1", "localhost", "::1")
-    auth = auth or AuthManager(controller.store.dir)
+               public_url: str | None = None, access: AccessPolicy | None = None) -> FastAPI:
+    """Ohne ``access`` gilt der eigenständige Betrieb mit eigener Anmeldung (:class:`SessionAccess`)."""
+    if access is None:
+        access = SessionAccess(auth or AuthManager(controller.store.dir),
+                               loopback_only=bind_host in ("127.0.0.1", "localhost", "::1"),
+                               public_url=public_url, login_page=WEB_DIR / "login.html")
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -78,21 +80,15 @@ def create_app(controller: Controller, *, bind_host: str = "127.0.0.1", auth: Au
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
-        # Schutz vor DNS-Rebinding: lokal gebunden -> nur lokale Host-Header
-        if loopback_only and _host_only(request.headers.get("host", "")) not in _LOOPBACK_HOSTS:
-            return JSONResponse({"detail": "Unerlaubter Host"}, status_code=403)
-        path = request.url.path
-        public = path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES)
-        if auth.enabled and not public and not auth.check_session(request.cookies.get(SESSION_COOKIE)):
-            if path.startswith("/api/"):
-                return JSONResponse({"detail": "Bitte anmelden"}, status_code=401)
-            return RedirectResponse("/login", status_code=303)
+        denied = access.admit(request)
+        if denied is not None:
+            return denied
         # Schutz vor Cross-Site-Requests: ändernde Aufrufe nur mit eigenem Header
         if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get(CSRF_HEADER) != "1":
             return JSONResponse({"detail": "Fehlender Sicherheits-Header"}, status_code=403)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-Frame-Options"] = access.frame_options
         response.headers["Referrer-Policy"] = "same-origin"
         response.headers["Cache-Control"] = "no-store"
         return response
@@ -100,17 +96,11 @@ def create_app(controller: Controller, *, bind_host: str = "127.0.0.1", auth: Au
     def bad(exc: Exception, code: int = 400) -> HTTPException:
         return HTTPException(status_code=code, detail=str(exc))
 
-    app.include_router(build_router(auth, public_url))
+    app.include_router(access.router())
 
     @app.get("/api/health")
     async def health() -> dict:
         return {"ok": True}
-
-    @app.get("/login")
-    async def login_page():
-        if not auth.enabled:
-            return RedirectResponse("/", status_code=303)
-        return FileResponse(WEB_DIR / "login.html")
 
     # ------------------------------------------------------------------ Status
     @app.get("/api/state")
@@ -311,13 +301,6 @@ def create_app(controller: Controller, *, bind_host: str = "127.0.0.1", auth: Au
 
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
     return app
-
-
-def _host_only(header: str) -> str:
-    h = header.strip().lower()
-    if h.startswith("["):
-        return h.split("]")[0] + "]"
-    return h.rsplit(":", 1)[0] if h.count(":") == 1 else h
 
 
 def _valid_host(host: str) -> bool:

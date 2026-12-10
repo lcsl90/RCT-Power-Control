@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from webauthn import (generate_authentication_options, generate_registration_options, options_to_json,
                       verify_authentication_response, verify_registration_response)
@@ -42,8 +44,14 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "?"
 
 
-def build_router(auth: AuthManager, public_url: str | None) -> APIRouter:
+def build_router(auth: AuthManager, public_url: str | None, login_page: Path) -> APIRouter:
     r = APIRouter()
+
+    @r.get("/login")
+    async def login_page_route():
+        if not auth.enabled:
+            return RedirectResponse("/", status_code=303)
+        return FileResponse(login_page)
 
     def origin(request: Request) -> tuple[str, str] | None:
         if public_url:
