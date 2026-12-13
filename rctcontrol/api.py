@@ -133,6 +133,8 @@ def create_app(controller: Controller, *, bind_host: str = "127.0.0.1", auth: Au
                 d["maximum"] = min(s.maximum, controller.rated_w)
             d["value"] = params.jsonable(controller.status.get(s.name))
             d["locked"] = s.name in params.CONTROL_VALUES and controller.state.managed
+            # Eigener Wert des Nutzers, solange das Netzladen ihn vorübergehend verändert
+            d["saved"] = params.jsonable(controller.state.saved.get(s.name)) if d["locked"] else None
             out.append(d)
         return out
 

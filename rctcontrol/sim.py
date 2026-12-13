@@ -68,6 +68,7 @@ class SimInverter:
             self.set(f"battery.stack_cycles[{i}]", (12 if i == 0 else 928) if i < 5 else 0)
         self._server: asyncio.base_events.Server | None = None
         self._physics_task: asyncio.Task | None = None
+        self._clients: set[asyncio.StreamWriter] = set()
 
     # -- Werte ---------------------------------------------------------------
     def get(self, name: str) -> Any:
@@ -76,10 +77,13 @@ class SimInverter:
     def set(self, name: str, value: Any) -> None:
         self.values[REGISTRY.get_by_name(name).object_id] = value
 
-    def reboot(self) -> None:
-        """Wie ein echter Neustart: nicht dauerhaft gespeicherte Werte fallen zurück."""
+    def reboot(self, soc_min: float | None = None) -> None:
+        """Wie ein echter Neustart: nicht dauerhaft gespeicherte Werte fallen zurück
+        (``soc_min`` = im Flash gespeicherter Mindestladezustand)."""
         self.set("power_mng.soc_strategy", 4)
         self.set("power_mng.battery_power_extern", 0.0)
+        if soc_min is not None:
+            self.set("power_mng.soc_min", soc_min)
 
     # -- Physik --------------------------------------------------------------
     def step(self, dt_s: float, now: datetime | None = None) -> None:
@@ -89,14 +93,18 @@ class SimInverter:
         load = 420 + 250 * max(0.0, math.sin(math.pi * (h - 6) / 16)) + random.uniform(-40, 40)
         soc = float(self.get("battery.soc"))
         soc_min, soc_max = float(self.get("power_mng.soc_min")), float(self.get("power_mng.soc_max"))
-        if self.get("power_mng.soc_strategy") == 2:
+        surplus = pv - load
+        auto = -min(surplus, self.rated_w) if surplus > 0 else min(-surplus, self.rated_w)
+        if soc < soc_min:
+            # Wie am echten Gerät beobachtet (Dez. 2026): Unter soc_min gilt die Batterie als leer,
+            # der Wechselrichter lädt nur mit der Erhaltungsladung nach – die externe Sollleistung
+            # wird auch unter Strategie „Extern“ ignoriert.
+            bat = min(auto, -float(self.get("power_mng.soc_charge_power")))
+        elif self.get("power_mng.soc_strategy") == 2:
             bat = float(self.get("power_mng.battery_power_extern"))
             bat = max(-self.rated_w, min(self.rated_w, bat))
         else:
-            surplus = pv - load
-            bat = -min(surplus, self.rated_w) if surplus > 0 else min(-surplus, self.rated_w)
-            if soc < float(self.get("power_mng.soc_charge")):
-                bat = -float(self.get("power_mng.soc_charge_power"))
+            bat = auto
         if bat < 0 and soc >= soc_max:
             bat = 0.0
         if bat > 0 and soc <= soc_min:
@@ -176,6 +184,7 @@ class SimInverter:
         return None
 
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        self._clients.add(writer)
         buf = bytearray()
         frame = ReceiveFrame()
         try:
@@ -202,6 +211,7 @@ class SimInverter:
         except (ConnectionError, OSError):
             pass
         finally:
+            self._clients.discard(writer)
             writer.close()
 
     async def start(self, host: str = "127.0.0.1", port: int = 0) -> int:
@@ -215,4 +225,8 @@ class SimInverter:
             self._physics_task.cancel()
         if self._server:
             self._server.close()
+            # Offene Verbindungen selbst trennen: wait_closed() wartet sonst auf jeden Client
+            # (z. B. einen Controller, den ein fehlgeschlagener Test noch festhält).
+            for w in list(self._clients):
+                w.close()
             await self._server.wait_closed()

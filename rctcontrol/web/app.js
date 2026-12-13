@@ -144,7 +144,11 @@ function renderState() {
   const circ = 2 * Math.PI * 52;
   ring.style.strokeDasharray = `${circ}`;
   ring.style.strokeDashoffset = `${isNum(soc) ? circ * (1 - Math.max(0, Math.min(1, soc))) : circ}`;
-  $("#soc-ring").classList.toggle("low", isNum(soc) && isNum(s["power_mng.soc_min"]) && soc <= s["power_mng.soc_min"] + 0.02);
+  // Beim Netzladen ist soc_min vorübergehend gesenkt – angezeigt wird die eigene Reserve
+  const ctl = state.control || {};
+  const savedMin = ctl.managed && ctl.saved ? ctl.saved["power_mng.soc_min"] : undefined;
+  const socMin = isNum(savedMin) ? savedMin : s["power_mng.soc_min"];
+  $("#soc-ring").classList.toggle("low", isNum(soc) && isNum(socMin) && soc <= socMin + 0.02);
   $("#soc-value").textContent = isNum(soc) ? `${Math.round(soc * 100)} %` : "–";
   renderCapacity(state.battery || {}, soc);
   const bp = s["g_sync.p_acc_lp"];
@@ -162,7 +166,11 @@ function renderState() {
   $("#bat-temp").textContent = isNum(s["battery.temperature"]) ? `${nf1.format(s["battery.temperature"])} °C` : "–";
   $("#bat-volt").textContent = isNum(s["battery.voltage"]) ? `${nf1.format(s["battery.voltage"])} V` : "–";
   renderCycles(state.battery || {}, s["battery.cycles"]);
-  $("#bat-limits").textContent = `${fmtPct(s["power_mng.soc_min"])} / ${fmtPct(s["power_mng.soc_max"])}`;
+  $("#bat-limits").textContent = `${fmtPct(socMin)} / ${fmtPct(s["power_mng.soc_max"])}`;
+  const curMin = s["power_mng.soc_min"];
+  $("#bat-limits").title = isNum(savedMin) && isNum(curMin) && Math.abs(curMin - savedMin) > 0.002
+    ? `Während des Netzladens vorübergehend ${fmtPct(curMin)} – der Wechselrichter lädt sonst unterhalb der Reserve nur mit der Erhaltungsladung`
+    : "";
   const strat = s["power_mng.soc_strategy"];
   $("#bat-strategy").textContent = isNum(strat) ? (STRATEGY[strat] || strat) : "–";
 
@@ -1016,7 +1024,7 @@ function renderSettings() {
         ${s.warning ? `<div class="setting-warn">⚠ ${esc(s.warning)}</div>` : ""}
       </div>
       <div class="setting-ctl">
-        <span class="setting-current">aktuell <b data-current>${settingDisplay(s, s.value)}</b>${s.default !== null ? `<br><span class="small">Werk: ${settingDisplay(s, s.default)}</span>` : ""}</span>
+        <span class="setting-current">aktuell <b data-current>${settingDisplay(s, s.value)}</b>${s.saved != null ? `<br><span class="small">danach wieder: ${settingDisplay(s, s.saved)}</span>` : ""}${s.default !== null ? `<br><span class="small">Werk: ${settingDisplay(s, s.default)}</span>` : ""}</span>
         ${control}
         <button class="btn small primary" data-apply ${s.locked ? "disabled" : ""}>Übernehmen</button>
       </div>`;

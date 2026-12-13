@@ -3,7 +3,8 @@
 Zustände, die das Tool am Wechselrichter herstellt:
 
 * NORMAL – Wechselrichter regelt selbst (Originalwerte wiederhergestellt).
-* CHARGE – SOC-Strategie „Extern“ + negative Batterie-Sollleistung = Laden aus dem Netz.
+* CHARGE – SOC-Strategie „Extern“ + negative Batterie-Sollleistung = Laden aus dem Netz
+           (Mindestladezustand dabei vorübergehend 5 %, siehe SOC_MIN_WHILE_CHARGING).
 * HOLD   – SOC-Strategie „Extern“ + Sollleistung 0 W = Batterie wird weder geladen noch entladen.
 
 Ladefenster können auf drei Arten laden (``Schedule.strategy``):
@@ -14,8 +15,10 @@ Ladefenster können auf drei Arten laden (``Schedule.strategy``):
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+from typing import Any
 
 from .storage import CHEAPEST, DEADLINE, Config, RuntimeState, Schedule
 
@@ -23,6 +26,13 @@ NORMAL, CHARGE, HOLD = "normal", "charge", "hold"
 
 STRATEGY_EXTERNAL = 2
 STRATEGY_INTERNAL = 4
+
+# Unter power_mng.soc_min gilt die Batterie für den Wechselrichter als „leer“: Er lädt dann nur
+# mit der Erhaltungsladung (soc_charge_power, Werk 100 W) bis soc_min nach und ignoriert die
+# externe Sollleistung – auch unter Strategie „Extern“. Beim Netzladen wird soc_min deshalb
+# vorübergehend auf diesen Wert gesenkt (wie evcc: „can't go lower than 5%“) und danach
+# zurückgestellt.
+SOC_MIN_WHILE_CHARGING = 0.05
 
 # Toleranz beim Vergleich mit dem Ziel-Ladezustand (Prozentpunkte)
 SOC_TOLERANCE = 0.5
@@ -41,16 +51,27 @@ class Desired:
     reason: str = ""
     target_soc: float | None = None
 
-    def targets(self) -> list[tuple[str, object]]:
-        """Zu schreibende Werte in der richtigen Reihenfolge (Strategie zuletzt)."""
+    def targets(self, saved: Mapping[str, Any] | None = None) -> list[tuple[str, object]]:
+        """Zu schreibende Werte in der richtigen Reihenfolge (Strategie zuletzt).
+
+        ``saved`` sind die vor der Übernahme gesicherten Originalwerte. Nur wenn der
+        Original-Mindestladezustand gesichert ist, wird soc_min angefasst – sonst ließe er sich
+        nicht zuverlässig zurückstellen."""
+        soc_min = (saved or {}).get("power_mng.soc_min")
+        soc_min = float(soc_min) if isinstance(soc_min, (int, float)) and not isinstance(soc_min, bool) else None
         if self.kind == CHARGE:
-            return [
+            out: list[tuple[str, object]] = [
                 ("power_mng.use_grid_power_enable", True),
                 ("power_mng.battery_power_extern", -float(self.power_w)),
-                ("power_mng.soc_strategy", STRATEGY_EXTERNAL),
             ]
+            if soc_min is not None and soc_min > SOC_MIN_WHILE_CHARGING:
+                out.append(("power_mng.soc_min", SOC_MIN_WHILE_CHARGING))
+            out.append(("power_mng.soc_strategy", STRATEGY_EXTERNAL))
+            return out
         if self.kind == HOLD:
-            return [
+            # Beim Halten gilt wieder die eigene Reserve des Nutzers
+            out = [("power_mng.soc_min", soc_min)] if soc_min is not None else []
+            return out + [
                 ("power_mng.battery_power_extern", 0.0),
                 ("power_mng.soc_strategy", STRATEGY_EXTERNAL),
             ]

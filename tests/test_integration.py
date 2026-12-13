@@ -8,7 +8,7 @@ from rctcontrol.params import ValidationError
 from rctcontrol.protocol import RctConnection
 from rctcontrol.service import Conflict, Controller
 from rctcontrol.sim import SimInverter
-from rctcontrol.storage import InverterConfig, Schedule, Store
+from rctcontrol.storage import InverterConfig, ManualMode, Schedule, Store
 
 MON_3AM = datetime(2026, 12, 7, 3, 0)
 
@@ -124,6 +124,7 @@ async def test_crash_recovery_restores_after_restart(tmp_path, sim):
     await ctl2.tick()
     assert not ctl2.state.managed
     assert sim.get("power_mng.soc_strategy") == 4
+    assert sim.get("power_mng.soc_min") == pytest.approx(0.07)   # Reserve wieder wie vorher
 
 
 async def test_reasserts_after_inverter_reboot(tmp_path, sim, monkeypatch):
@@ -132,11 +133,89 @@ async def test_reasserts_after_inverter_reboot(tmp_path, sim, monkeypatch):
     clock = Clock(MON_3AM)
     ctl = make_controller(tmp_path, sim, clock, Schedule(start="02:00", end="05:00", target_soc=90))
     await ctl.tick()
-    sim.reboot()
+    sim.reboot(soc_min=0.07)
     assert sim.get("power_mng.soc_strategy") == 4
     await ctl.tick()
     assert sim.get("power_mng.soc_strategy") == 2
+    assert sim.get("power_mng.soc_min") == pytest.approx(0.05)
     assert any("zurückgesetzt" in e["text"] or "Laden" in e["text"] for e in ctl.events)
+
+
+def test_sim_ignores_external_power_below_soc_min():
+    """So verhält sich das echte Gerät: unter soc_min nur Erhaltungsladung, trotz „Extern“."""
+    s = SimInverter(soc=0.23, physics=False)
+    s.set("power_mng.soc_min", 0.30)
+    s.set("power_mng.soc_strategy", 2)
+    s.set("power_mng.battery_power_extern", -5000.0)
+    s.step(1.0, datetime(2026, 12, 13, 21))
+    assert s.get("g_sync.p_acc_lp") == pytest.approx(-100)
+    s.set("power_mng.soc_min", 0.05)
+    s.step(1.0, datetime(2026, 12, 13, 21))
+    assert s.get("g_sync.p_acc_lp") == pytest.approx(-5000)
+
+
+async def test_charging_below_soc_min_lowers_reserve_temporarily(tmp_path, sim):
+    sim.set("battery.soc", 0.23)
+    sim.set("power_mng.soc_min", 0.30)
+    clock = Clock(datetime(2026, 12, 13, 20, 47))
+    ctl = make_controller(tmp_path, sim, clock)
+    await ctl.tick()
+    ctl.set_manual("charge", power_w=8000, target_soc=30)
+    await ctl.tick()
+
+    assert ctl.state.saved["power_mng.soc_min"] == pytest.approx(0.30)
+    assert Store(tmp_path).load_state().saved["power_mng.soc_min"] == pytest.approx(0.30)   # vor dem Schreiben gesichert
+    assert sim.get("power_mng.soc_min") == pytest.approx(0.05)
+    assert sim.get("power_mng.battery_power_extern") == pytest.approx(-5000)
+    assert [n for n, _ in sim.writes][-1] == "power_mng.soc_strategy"
+    sim.step(1.0, clock.t)
+    assert sim.get("g_sync.p_acc_lp") == pytest.approx(-5000)     # volle Leistung statt 100 W
+
+    with pytest.raises(Conflict):
+        await ctl.write_setting("power_mng.soc_min", 0.2)       # gehört gerade dem Netzladen
+
+    sim.set("battery.soc", 0.305)
+    await ctl.tick()
+    assert not ctl.state.managed
+    assert sim.get("power_mng.soc_min") == pytest.approx(0.30)
+    assert sim.get("power_mng.soc_strategy") == 4
+
+
+async def test_history_keeps_soc_precision(tmp_path, sim):
+    sim.set("battery.soc", 0.2311)
+    ctl = make_controller(tmp_path, sim, Clock(datetime(2026, 12, 13, 21)))
+    await ctl.tick()
+    assert ctl.history[-1]["soc"] == pytest.approx(23.1)
+
+
+async def test_hold_after_target_restores_reserve(tmp_path, sim):
+    sim.set("power_mng.soc_min", 0.20)
+    ctl = make_controller(tmp_path, sim, Clock(MON_3AM),
+                          Schedule(start="02:00", end="05:00", target_soc=60, hold_after_target=True))
+    await ctl.tick()
+    assert sim.get("power_mng.soc_min") == pytest.approx(0.05)
+    sim.set("battery.soc", 0.61)
+    await ctl.tick()
+    assert ctl.desired.kind == "hold"
+    assert sim.get("power_mng.soc_min") == pytest.approx(0.20)
+    assert sim.get("power_mng.battery_power_extern") == pytest.approx(0)
+
+
+async def test_takeover_by_older_version_saves_soc_min_before_lowering(tmp_path, sim):
+    sim.set("power_mng.soc_min", 0.30)
+    sim.set("power_mng.soc_strategy", 2)
+    store = Store(tmp_path)
+    st = store.load_state()
+    st.managed = True
+    st.saved = {"power_mng.soc_strategy": 4, "power_mng.use_grid_power_enable": True}   # ohne soc_min
+    st.manual = ManualMode(mode="charge", power_w=5000, target_soc=80, started=datetime(2026, 12, 13, 20))
+    store.save_state(st)
+    ctl = make_controller(tmp_path, sim, Clock(datetime(2026, 12, 13, 21)))
+    await ctl.tick()
+    assert ctl.state.saved["power_mng.soc_min"] == pytest.approx(0.30)
+    assert sim.get("power_mng.soc_min") == pytest.approx(0.05)
+    await ctl.emergency_restore()
+    assert sim.get("power_mng.soc_min") == pytest.approx(0.30)
 
 
 async def test_does_not_start_during_battery_special_state(tmp_path, sim):

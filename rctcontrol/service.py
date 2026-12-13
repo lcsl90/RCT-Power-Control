@@ -222,10 +222,10 @@ class Controller:
             return round(float(v), 1) if isinstance(v, (int, float)) else None
 
         pv = sum(x for x in (f("dc_conv.dc_conv_struct[0].p_dc_lp"), f("dc_conv.dc_conv_struct[1].p_dc_lp")) if x)
-        soc = f("battery.soc")
+        soc = jsonable(s.get("battery.soc"))   # Anteil 0..1 – erst nach ×100 runden
         self.history.append({
             "t": int(self.clock().timestamp()),
-            "soc": round(soc * 100, 1) if soc is not None else None,
+            "soc": round(float(soc) * 100, 1) if isinstance(soc, (int, float)) and not isinstance(soc, bool) else None,
             "pv": round(pv), "load": f("g_sync.p_ac_load_sum_lp"),
             "grid": f("g_sync.p_ac_grid_sum_lp"), "bat": f("g_sync.p_acc_lp"),
         })
@@ -289,11 +289,26 @@ class Controller:
                 strategy = STRATEGY_INTERNAL
             self.state.saved = {"power_mng.soc_strategy": int(strategy),
                                 "power_mng.use_grid_power_enable": bool(grid)}
+            soc_min = self._remember_soc_min()
             self.state.managed = True
             self.store.save_state(self.state)   # ERST sichern, DANN schreiben
             self.log_event("info", "Batteriesteuerung übernommen – Originalwerte gesichert "
-                                   f"(SOC-Strategie {int(strategy)}, Fremdenergie {'an' if grid else 'aus'})")
-        await self._enforce(desired.targets(), desired.reason)
+                                   f"(SOC-Strategie {int(strategy)}, Fremdenergie {'an' if grid else 'aus'}"
+                                   + (f", Mindestladezustand {soc_min * 100:.0f} %" if soc_min is not None else "")
+                                   + ")")
+        elif "power_mng.soc_min" not in self.state.saved and self._remember_soc_min() is not None:
+            # Übernahme durch eine ältere Version, die soc_min noch nicht angefasst hat:
+            # Der aktuelle Wert ist also noch der eigene des Nutzers.
+            self.store.save_state(self.state)
+        await self._enforce(desired.targets(self.state.saved), desired.reason)
+
+    def _remember_soc_min(self) -> float | None:
+        """Aktuellen Mindestladezustand zu den Originalwerten legen (nur in ``state.saved``)."""
+        v = self.status.get("power_mng.soc_min")
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not 0 <= v <= 1:
+            return None
+        self.state.saved["power_mng.soc_min"] = round(float(v), 4)
+        return self.state.saved["power_mng.soc_min"]
 
     async def _write_and_verify(self, targets: list[tuple[str, Any]]) -> list[str]:
         assert self.conn is not None
@@ -342,7 +357,11 @@ class Controller:
 
     async def _restore(self, reason: str) -> None:
         saved = self.state.saved or {}
-        targets = [
+        targets: list[tuple[str, Any]] = []
+        if isinstance(saved.get("power_mng.soc_min"), (int, float)):
+            # Reserve zuerst zurück, damit sie gilt, sobald der Wechselrichter wieder selbst regelt
+            targets.append(("power_mng.soc_min", float(saved["power_mng.soc_min"])))
+        targets += [
             ("power_mng.soc_strategy", int(saved.get("power_mng.soc_strategy", STRATEGY_INTERNAL))),
             ("power_mng.battery_power_extern", 0.0),
         ]

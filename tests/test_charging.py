@@ -46,6 +46,23 @@ def test_charges_inside_window_and_caps_power():
     assert ("power_mng.battery_power_extern", -5000.0) in d.targets()
 
 
+def test_charge_lowers_soc_min_before_strategy_and_hold_restores_it():
+    saved = {"power_mng.soc_min": 0.30, "power_mng.soc_strategy": 4}
+    charge = charging.Desired(CHARGE, 5000).targets(saved)
+    names = [n for n, _ in charge]
+    assert ("power_mng.soc_min", charging.SOC_MIN_WHILE_CHARGING) in charge
+    assert names.index("power_mng.soc_min") < names.index("power_mng.soc_strategy") == len(names) - 1
+    hold = charging.Desired(HOLD).targets(saved)
+    assert hold[0] == ("power_mng.soc_min", 0.30)
+    assert hold[-1] == ("power_mng.soc_strategy", charging.STRATEGY_EXTERNAL)
+
+
+def test_soc_min_untouched_without_saved_original_or_when_already_low():
+    assert "power_mng.soc_min" not in dict(charging.Desired(CHARGE, 3000).targets())
+    assert "power_mng.soc_min" not in dict(charging.Desired(CHARGE, 3000).targets({"power_mng.soc_min": 0.05}))
+    assert "power_mng.soc_min" not in dict(charging.Desired(HOLD).targets())
+
+
 def test_outside_window_is_normal():
     s = Schedule(start="02:00", end="05:00")
     d, _ = decide(cfg_with(s), RuntimeState(), 30, 97, 10000, at(0, 6))

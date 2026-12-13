@@ -55,8 +55,12 @@ nicht in den Energiesparmodus schicken.
 Das Verfahren ist dasselbe, das evcc und die Home-Assistant-Community seit Jahren nutzen:
 
 1. Zu Beginn des Zeitfensters liest das Tool die aktuellen Werte und speichert sie (`data/state.json`).
-2. Es setzt `power_mng.use_grid_power_enable = true`, `power_mng.battery_power_extern = −<Leistung>` und zuletzt
-   `power_mng.soc_strategy = 2` (Extern). Der Wechselrichter lädt dann mit dieser Leistung aus dem Netz.
+2. Es setzt `power_mng.use_grid_power_enable = true`, `power_mng.battery_power_extern = −<Leistung>`,
+   `power_mng.soc_min = 5 %` und zuletzt `power_mng.soc_strategy = 2` (Extern). Der Wechselrichter lädt dann mit
+   dieser Leistung aus dem Netz. Das Absenken von `soc_min` ist nötig: Liegt der Ladestand unter dem minimalen
+   Ladezustand, gilt die Batterie als leer – der Wechselrichter lädt dann nur mit der Erhaltungsladung
+   (`soc_charge_power`, Werk 100 W) nach und ignoriert die externe Sollleistung. Die eigene Reserve wird vorher
+   gesichert und gilt beim Halten und nach dem Laden wieder; in der Übersicht wird sie weiter angezeigt.
 3. Ist der Ziel-Ladezustand erreicht, wird die Batterie bis Fensterende gehalten (Sollleistung 0 W) oder – je nach
    Einstellung – an die Automatik zurückgegeben. Im selben Fenster wird nicht erneut gestartet (kein Pendeln).
 4. Am Ende werden die gesicherten Originalwerte zurückgeschrieben und zur Kontrolle zurückgelesen.

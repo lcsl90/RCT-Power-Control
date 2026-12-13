@@ -229,8 +229,10 @@ SETTINGS: dict[str, Setting] = {s.name: s for s in [
     ),
 ]}
 
-# Diese drei Werte steuert ausschließlich das Netzladen / die manuelle Steuerung.
-CONTROL_VALUES = ("power_mng.soc_strategy", "power_mng.battery_power_extern", "power_mng.use_grid_power_enable")
+# Diese Werte steuert das Netzladen / die manuelle Steuerung, solange es die Batterie übernommen hat.
+# soc_min wird beim Laden vorübergehend gesenkt (siehe charging.SOC_MIN_WHILE_CHARGING).
+CONTROL_VALUES = ("power_mng.soc_strategy", "power_mng.battery_power_extern", "power_mng.use_grid_power_enable",
+                  "power_mng.soc_min")
 
 
 class ValidationError(ValueError):
